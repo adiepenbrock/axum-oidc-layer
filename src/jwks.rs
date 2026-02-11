@@ -16,13 +16,32 @@ use crate::{
 /// This function performs the actual cryptographic validation of the JWT
 /// using the provided JWK and algorithm. It returns the decoded claims
 /// if validation succeeds.
+///
+/// The issuer and audience are validated when provided.
 pub fn validate_token_with_jwk<T: DeserializeOwned>(
     token: &str,
     jwk: &jsonwebtoken::jwk::Jwk,
     alg: Algorithm,
+    expected_issuer: Option<&str>,
+    expected_audience: Option<&[String]>,
 ) -> Result<T, String> {
     let mut validation = Validation::new(alg);
-    validation.validate_aud = false;
+    validation.validate_aud = expected_audience.is_some();
+    if let Some(audience) = expected_audience {
+        validation.set_audience(audience);
+    }
+    if let Some(issuer) = expected_issuer {
+        validation.set_issuer(&[issuer]);
+    }
+
+    let mut required_claims = vec!["exp"];
+    if expected_issuer.is_some() {
+        required_claims.push("iss");
+    }
+    if expected_audience.is_some() {
+        required_claims.push("aud");
+    }
+    validation.set_required_spec_claims(&required_claims);
 
     let decoding_key = DecodingKey::from_jwk(jwk)
         .map_err(|e| format!("Failed to create DecodingKey from JWK: {e}"))?;
@@ -83,9 +102,8 @@ pub async fn fetch_and_cache_jwks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jsonwebtoken::{Algorithm, EncodingKey, Header};
+    use jsonwebtoken::Algorithm;
     use serde::{Deserialize, Serialize};
-    use std::collections::BTreeMap;
 
     #[derive(Debug, Serialize, Deserialize, PartialEq)]
     struct TestClaims {
@@ -97,10 +115,18 @@ mod tests {
     fn test_validate_token_with_invalid_jwk() {
         // Create a simple test case that should fail with invalid JWK
         let token = "invalid.token.here";
-        let mut jwk = jsonwebtoken::jwk::Jwk::default();
-        jwk.common.key_type = Some(jsonwebtoken::jwk::KeyType::RSA);
+        let jwk: jsonwebtoken::jwk::Jwk = serde_json::from_str(
+            r#"{"kty":"oct","k":"AAECAwQFBgcICQoLDA0ODw"}"#,
+        )
+        .expect("valid JWK JSON");
         
-        let result = validate_token_with_jwk::<TestClaims>(token, &jwk, Algorithm::RS256);
+        let result = validate_token_with_jwk::<TestClaims>(
+            token,
+            &jwk,
+            Algorithm::HS256,
+            None,
+            None,
+        );
         assert!(result.is_err());
     }
 }

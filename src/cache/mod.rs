@@ -3,7 +3,11 @@
 //! This module provides caching traits and type-safe cache key wrappers
 //! to efficiently store OIDC configuration, JWKS keys, and token validation results.
 
-use std::{collections::hash_map::DefaultHasher, hash::{Hash, Hasher}, time::Duration};
+use std::{
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+    time::Duration,
+};
 
 pub mod memory;
 
@@ -34,6 +38,24 @@ impl TokenCacheKey {
     pub fn from_token(token: &str) -> Self {
         let mut hasher = DefaultHasher::new();
         token.hash(&mut hasher);
+        Self(format!("token:{}", hasher.finish()))
+    }
+
+    /// Creates a cache key from a token and validation context.
+    #[must_use]
+    pub fn from_token_with_context(
+        token: &str,
+        issuer: Option<&str>,
+        audience: Option<&[String]>,
+    ) -> Self {
+        let mut hasher = DefaultHasher::new();
+        token.hash(&mut hasher);
+        issuer.hash(&mut hasher);
+        if let Some(audience) = audience {
+            for value in audience {
+                value.hash(&mut hasher);
+            }
+        }
         Self(format!("token:{}", hasher.finish()))
     }
 

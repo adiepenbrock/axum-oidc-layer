@@ -69,6 +69,8 @@ pub async fn get_oidc_config(
 /// * `cache` - The cache implementation to use
 /// * `token` - The JWT token to validate
 /// * `jwks_uri` - The URI where JWKs can be fetched
+/// * `expected_issuer` - The expected issuer for the token
+/// * `expected_audience` - The expected audience values for the token
 /// * `config` - Configuration provider for cache TTL settings
 ///
 /// # Returns
@@ -77,12 +79,18 @@ pub async fn validate_and_cache_token<T>(
     cache: &Arc<dyn JwksCache>,
     token: &str,
     jwks_uri: &str,
+    expected_issuer: Option<&str>,
+    expected_audience: Option<&[String]>,
     config: &(impl AuthenticationConfigProvider + Send + Sync),
 ) -> Result<T, OidcError>
 where
     T: DeserializeOwned + serde::Serialize + Clone + Send + Sync + 'static,
 {
-    let token_cache_key = TokenCacheKey::from_token(token);
+    let token_cache_key = TokenCacheKey::from_token_with_context(
+        token,
+        expected_issuer,
+        expected_audience,
+    );
     
     // Check token cache first
     if let Some(cached_claims) = cache.get(token_cache_key.as_str()) {
@@ -108,7 +116,13 @@ where
     };
 
     // Validate token with JWK
-    let validated_claims = validate_token_with_jwk::<T>(token, &jwk, header.alg)
+    let validated_claims = validate_token_with_jwk::<T>(
+        token,
+        &jwk,
+        header.alg,
+        expected_issuer,
+        expected_audience,
+    )
         .map_err(OidcError::ValidationError)?;
 
     // Cache the validated token
@@ -123,7 +137,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cache::InMemoryCache;
     use crate::config::{AuthenticationConfigProvider, DEFAULT_CONFIG_TTL, DEFAULT_JWKS_TTL};
     use std::time::Duration;
 

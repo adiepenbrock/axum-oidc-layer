@@ -131,8 +131,22 @@ where
                 Err(err) => return Ok(err.into_response()),
             };
 
+            let expected_issuer = config
+                .get_expected_issuer()
+                .unwrap_or_else(|| config_doc.issuer.clone());
+            let expected_audience = config.get_expected_audience();
+
             // Validate token and extract claims
-            let data: T = match validate_and_cache_token(&cache, &token, &config_doc.jwks_uri, &config).await {
+            let data: T = match validate_and_cache_token(
+                &cache,
+                &token,
+                &config_doc.jwks_uri,
+                Some(&expected_issuer),
+                expected_audience.as_deref(),
+                &config,
+            )
+            .await
+            {
                 Ok(claims) => claims,
                 Err(err) => return Ok(err.into_response()),
             };

@@ -9,6 +9,7 @@ A high-performance, configurable OIDC (OpenID Connect) authentication layer for 
 ## Features
 
 - **Automatic JWT Validation**: Validates JWT tokens against OIDC provider's JWKS
+- **Issuer and Audience Validation**: Validates `iss` and configured `aud` claims
 - **Multi-Tier Caching**: 
   - OIDC configuration caching (24h default TTL)
   - Individual JWK key caching by `kid` (1h default TTL)
@@ -25,7 +26,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-axum-oidc-layer = "0.1"
+axum-oidc-layer = "0.2"
 axum = "0.8"
 tokio = { version = "1.0", features = ["full"] }
 ```
@@ -54,6 +55,10 @@ impl AuthenticationConfigProvider for AppConfig {
     // Optional: customize cache TTL
     fn get_jwks_cache_ttl(&self) -> Duration {
         Duration::from_secs(3600) // 1 hour
+    }
+
+    fn get_expected_audience(&self) -> Option<Vec<String>> {
+        Some(vec!["my-api".to_string()])
     }
 }
 
@@ -125,6 +130,8 @@ let layer = OidcAuthenticationLayer::with_cache(config, redis_cache);
 ```
 
 ## Configuration
+
+The issuer is validated against the OIDC configuration document by default. You can override it if your provider uses a non-standard value.
 
 ### Environment-Based Configuration
 
@@ -203,4 +210,3 @@ impl AuthenticationConfigProvider for GoogleConfig {
 }
 ```
 </details>
-

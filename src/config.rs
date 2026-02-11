@@ -4,7 +4,7 @@ use std::time::Duration;
 
 /// Default TTL for token validation results (5 minutes)
 pub const DEFAULT_TOKEN_TTL: Duration = Duration::from_secs(300);
-/// Default TTL for JWKS keys (1 hour) 
+/// Default TTL for JWKS keys (1 hour)
 pub const DEFAULT_JWKS_TTL: Duration = Duration::from_secs(3600);
 /// Default TTL for OIDC configuration (24 hours)
 pub const DEFAULT_CONFIG_TTL: Duration = Duration::from_secs(86400);
@@ -15,7 +15,7 @@ pub trait AuthenticationConfigProvider {
     ///
     /// This URL should be the base URL of the `OIDC` provider, such as `https://example.com`.
     fn get_provider_url(&self) -> String;
-    
+
     /// Returns the URL for the `OpenID` Connect configuration.
     /// If `None`, the default URL will be constructed as `<provider_url>/.well-known/openid-configuration`.
     fn get_openid_configuration_url(&self) -> Option<String>;
@@ -31,6 +31,20 @@ pub trait AuthenticationConfigProvider {
     fn get_config_cache_ttl(&self) -> Duration {
         DEFAULT_CONFIG_TTL
     }
+
+    /// Returns the expected issuer for tokens.
+    ///
+    /// If `None`, the issuer from the OIDC configuration document is used.
+    fn get_expected_issuer(&self) -> Option<String> {
+        None
+    }
+
+    /// Returns the expected audience values for tokens.
+    ///
+    /// If `None`, audience validation is skipped.
+    fn get_expected_audience(&self) -> Option<Vec<String>> {
+        None
+    }
 }
 
 /// OIDC provider configuration document.
@@ -38,4 +52,6 @@ pub trait AuthenticationConfigProvider {
 pub struct OidcConfiguration {
     /// URI where the JWKS can be retrieved.
     pub jwks_uri: String,
+    /// Issuer identifier for the provider.
+    pub issuer: String,
 }
