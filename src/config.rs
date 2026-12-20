@@ -8,6 +8,8 @@ pub const DEFAULT_TOKEN_TTL: Duration = Duration::from_secs(300);
 pub const DEFAULT_JWKS_TTL: Duration = Duration::from_secs(3600);
 /// Default TTL for OIDC configuration (24 hours)
 pub const DEFAULT_CONFIG_TTL: Duration = Duration::from_secs(86400);
+/// Default minimum time between two JWKS downloads (1 minute)
+pub const DEFAULT_JWKS_REFRESH_COOLDOWN: Duration = Duration::from_secs(60);
 
 /// Trait for providing `OIDC` authentication configuration.
 pub trait AuthenticationConfigProvider {
@@ -24,6 +26,16 @@ pub trait AuthenticationConfigProvider {
     /// Defaults to 1 hour if not implemented.
     fn get_jwks_cache_ttl(&self) -> Duration {
         DEFAULT_JWKS_TTL
+    }
+
+    /// Returns the minimum time between two JWKS downloads.
+    ///
+    /// A token whose `kid` is not in the cache makes the layer download the JWKS. Anyone can
+    /// send such a token, so the layer downloads at most once per cooldown and rejects
+    /// tokens with an unknown `kid` in between. A provider that rotates its signing keys
+    /// is picked up after at most one cooldown. Defaults to 1 minute.
+    fn get_jwks_refresh_cooldown(&self) -> Duration {
+        DEFAULT_JWKS_REFRESH_COOLDOWN
     }
 
     /// Returns the TTL (time-to-live) for `OIDC` configuration in the cache.
