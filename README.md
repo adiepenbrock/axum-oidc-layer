@@ -131,7 +131,12 @@ let layer = OidcAuthenticationLayer::with_cache(config, redis_cache);
 
 ## Configuration
 
-The issuer is validated against the OIDC configuration document by default. You can override it if your provider uses a non-standard value.
+The issuer in the OIDC configuration document must equal the provider URL, as OIDC Discovery
+requires. A trailing slash is ignored. If your provider publishes another issuer, for example
+a tenant-specific one, return it from `get_expected_issuer`; the layer then uses it as is.
+
+The provider URL, the configuration URL, and the JWKS URI must use HTTPS. Cleartext HTTP is
+accepted only for loopback hosts (`localhost`, `127.0.0.0/8`, `::1`), for local development.
 
 ### Environment-Based Configuration
 

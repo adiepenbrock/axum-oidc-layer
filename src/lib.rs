@@ -45,6 +45,7 @@ use reqwest::StatusCode;
 pub mod cache;
 pub mod config;
 pub mod error;
+mod fetch;
 pub mod jwks;
 pub mod layer;
 pub mod token;

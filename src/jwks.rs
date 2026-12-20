@@ -9,6 +9,7 @@ use crate::{
     cache::{JwkCacheKey, JwksCache},
     config::AuthenticationConfigProvider,
     error::OidcError,
+    fetch::{MAX_DOCUMENT_BYTES, get_json_limited},
 };
 
 /// Validates a JWT token using a specific JWK key.
@@ -73,14 +74,9 @@ pub async fn fetch_and_cache_jwks(
     requested_kid: &str,
 ) -> Result<jsonwebtoken::jwk::Jwk, OidcError> {
     // Fetch the complete JWKS from the provider
-    let response = reqwest::get(jwks_uri)
+    let jwks: JwkSet = get_json_limited(jwks_uri, MAX_DOCUMENT_BYTES)
         .await
         .map_err(|e| OidcError::JwksError(format!("Failed to fetch JWKS: {e}")))?;
-
-    let jwks: JwkSet = response
-        .json()
-        .await
-        .map_err(|e| OidcError::JwksError(format!("Failed to parse JWKS: {e}")))?;
 
     // Cache each individual JWK key for future use
     let jwks_cache_ttl = config.get_jwks_cache_ttl();
@@ -93,10 +89,11 @@ pub async fn fetch_and_cache_jwks(
         }
     }
 
-    // Return the specific JWK requested
+    // Return the specific JWK requested. A kid the provider does not publish is a problem
+    // with the token, not with the provider, so it is a client error.
     jwks.find(requested_kid)
         .cloned()
-        .ok_or_else(|| OidcError::JwksError(format!("No JWK found for kid: {requested_kid}")))
+        .ok_or_else(|| OidcError::InvalidToken("unknown signing key".to_string()))
 }
 
 #[cfg(test)]
