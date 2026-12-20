@@ -1,6 +1,6 @@
 //! High-level token validation and OIDC configuration management.
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use jsonwebtoken::decode_header;
 use serde::de::DeserializeOwned;
@@ -12,6 +12,12 @@ use crate::{
     jwks::{fetch_and_cache_jwks, validate_token_with_jwk},
     token::extract_token_ttl,
 };
+
+/// How long a validated token may stay in the cache: its remaining lifetime, but never
+/// longer than the configured maximum.
+fn token_cache_ttl(token: &str, config: &impl AuthenticationConfigProvider) -> Duration {
+    extract_token_ttl(token).min(config.get_token_cache_max_ttl())
+}
 
 /// Fetches or retrieves OIDC configuration from cache.
 ///
@@ -127,7 +133,7 @@ where
 
     // Cache the validated token
     if let Ok(serialized) = serde_json::to_string(&validated_claims) {
-        let token_ttl = extract_token_ttl(token);
+        let token_ttl = token_cache_ttl(token, config);
         cache.set(token_cache_key.as_str(), serialized, token_ttl);
     }
 
@@ -166,5 +172,53 @@ mod tests {
         let key1 = TokenCacheKey::from_token(token);
         let key2 = TokenCacheKey::from_token(token);
         assert_eq!(key1, key2);
+    }
+
+    /// Turns token caching off.
+    struct NoTokenCacheConfig;
+
+    impl AuthenticationConfigProvider for NoTokenCacheConfig {
+        fn get_provider_url(&self) -> String {
+            "https://example.com".to_string()
+        }
+
+        fn get_openid_configuration_url(&self) -> Option<String> {
+            None
+        }
+
+        fn get_token_cache_max_ttl(&self) -> Duration {
+            Duration::ZERO
+        }
+    }
+
+    /// A syntactically valid JWT that expires `seconds` from now. The signature is never checked.
+    fn token_expiring_in(seconds: u64) -> String {
+        use base64::Engine;
+        let engine = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time after epoch")
+            .as_secs();
+        let payload = engine.encode(format!(r#"{{"exp":{}}}"#, now + seconds));
+        format!("e30.{payload}.AAAA")
+    }
+
+    #[test]
+    fn long_lived_tokens_are_cached_only_up_to_the_maximum() {
+        let ttl = token_cache_ttl(&token_expiring_in(86_400), &TestConfig);
+        assert_eq!(ttl, crate::config::DEFAULT_TOKEN_TTL);
+    }
+
+    #[test]
+    fn short_lived_tokens_are_cached_until_they_expire() {
+        let ttl = token_cache_ttl(&token_expiring_in(10), &TestConfig);
+        assert!(ttl <= Duration::from_secs(10), "{ttl:?}");
+        assert!(ttl > Duration::from_secs(5), "{ttl:?}");
+    }
+
+    #[test]
+    fn a_zero_maximum_turns_token_caching_off() {
+        let ttl = token_cache_ttl(&token_expiring_in(3600), &NoTokenCacheConfig);
+        assert_eq!(ttl, Duration::ZERO);
     }
 }
