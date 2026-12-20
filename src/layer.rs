@@ -8,7 +8,7 @@ use tower::{BoxError, Layer, Service};
 
 use crate::{
     cache::{InMemoryCache, JwksCache},
-    config::AuthenticationConfigProvider,
+    config::{AuthenticationConfigProvider, resolve_expected_audience},
     token::extract_bearer_token,
     validation::{get_oidc_config, validate_and_cache_token},
 };
@@ -111,6 +111,14 @@ where
             }
         };
 
+        // The audience is required. Fail closed before any network access.
+        let expected_audience = match resolve_expected_audience(&self.config) {
+            Ok(audience) => audience,
+            Err(err) => {
+                return Box::pin(async move { Ok(err.into_response()) });
+            }
+        };
+
         // Determine the OIDC configuration URL
         let config_url = match self.config.get_openid_configuration_url() {
             Some(url) => url,
@@ -134,7 +142,6 @@ where
             let expected_issuer = config
                 .get_expected_issuer()
                 .unwrap_or_else(|| config_doc.issuer.clone());
-            let expected_audience = config.get_expected_audience();
 
             // Validate token and extract claims
             let data: T = match validate_and_cache_token(

@@ -29,6 +29,11 @@
 //!     fn get_openid_configuration_url(&self) -> Option<String> {
 //!         None // Uses default /.well-known/openid-configuration
 //!     }
+//!
+//!     // Required: tokens must be issued for this audience.
+//!     fn get_expected_audience(&self) -> Option<Vec<String>> {
+//!         Some(vec!["my-api".to_string()])
+//!     }
 //! }
 //!
 //! let layer = OidcAuthenticationLayer::<MyConfig, Claims>::new(MyConfig);

@@ -133,6 +133,16 @@ let layer = OidcAuthenticationLayer::with_cache(config, redis_cache);
 
 The issuer is validated against the OIDC configuration document by default. You can override it if your provider uses a non-standard value.
 
+### Audience (required)
+
+Return the audience your tokens are issued for from `get_expected_audience`. A token is
+accepted only if its `aud` claim names one of these values. Without it, a token that the
+issuer minted for another client or API, or an ID token, would pass.
+
+If no audience is configured, the layer rejects every request with a configuration error
+(500). To accept any audience on purpose, for example for an issuer that is dedicated to
+this service, return `true` from `allow_any_audience`.
+
 ### Environment-Based Configuration
 
 ```rust
