@@ -14,6 +14,40 @@ use crate::{
     token::extract_token_ttl,
 };
 
+/// Returns whether the issuer in a discovery document is the provider URL it was found under.
+///
+/// OIDC Discovery 1.0, section 4.3, requires the two to be identical. A trailing slash is
+/// ignored, since providers differ in whether they publish one.
+fn issuer_matches_provider(issuer: &str, provider_url: &str) -> bool {
+    issuer.trim_end_matches('/') == provider_url.trim_end_matches('/')
+}
+
+/// Determines the issuer that tokens must carry.
+///
+/// An issuer set with [`AuthenticationConfigProvider::get_expected_issuer`] is used as is.
+/// Otherwise the issuer of the discovery document is used, but only if it matches the
+/// provider URL. Without that check, whoever controls the discovery document, for example
+/// by a wrong or hijacked configuration URL, decides which issuer is trusted.
+///
+/// # Errors
+/// Returns [`OidcError::ConfigurationError`] if the discovery document names another issuer
+/// than the provider URL and no expected issuer is configured.
+pub fn resolve_expected_issuer(
+    config: &impl AuthenticationConfigProvider,
+    config_doc: &OidcConfiguration,
+) -> Result<String, OidcError> {
+    if let Some(issuer) = config.get_expected_issuer() {
+        return Ok(issuer);
+    }
+    if issuer_matches_provider(&config_doc.issuer, &config.get_provider_url()) {
+        Ok(config_doc.issuer.clone())
+    } else {
+        Err(OidcError::ConfigurationError(
+            "issuer in the discovery document does not match the provider URL".to_string(),
+        ))
+    }
+}
+
 /// Serializes the check-and-set in [`try_claim_jwks_refresh`]. It is never held across an await.
 static JWKS_REFRESH_LOCK: Mutex<()> = Mutex::new(());
 
@@ -191,6 +225,71 @@ mod tests {
         let key1 = TokenCacheKey::from_token(token);
         let key2 = TokenCacheKey::from_token(token);
         assert_eq!(key1, key2);
+    }
+
+    /// Like `TestConfig`, but with an issuer that is set explicitly.
+    struct PinnedIssuerConfig;
+
+    impl AuthenticationConfigProvider for PinnedIssuerConfig {
+        fn get_provider_url(&self) -> String {
+            "https://example.com".to_string()
+        }
+
+        fn get_openid_configuration_url(&self) -> Option<String> {
+            None
+        }
+
+        fn get_expected_issuer(&self) -> Option<String> {
+            Some("https://login.example.org/tenant".to_string())
+        }
+    }
+
+    fn doc_with_issuer(issuer: &str) -> OidcConfiguration {
+        OidcConfiguration {
+            jwks_uri: "https://example.com/jwks".to_string(),
+            issuer: issuer.to_string(),
+        }
+    }
+
+    #[test]
+    fn issuer_of_the_discovery_document_must_match_the_provider_url() {
+        let ok = |issuer: &str| resolve_expected_issuer(&TestConfig, &doc_with_issuer(issuer));
+        assert_eq!(ok("https://example.com").unwrap(), "https://example.com");
+        assert_eq!(ok("https://example.com/").unwrap(), "https://example.com/");
+
+        for issuer in [
+            "https://evil.example",
+            "https://example.com.evil.example",
+            "http://example.com",
+            "https://example.com/other",
+            "",
+        ] {
+            assert!(
+                matches!(ok(issuer), Err(OidcError::ConfigurationError(_))),
+                "{issuer}"
+            );
+        }
+    }
+
+    #[test]
+    fn trailing_slash_of_the_provider_url_is_ignored() {
+        assert!(issuer_matches_provider(
+            "https://example.com",
+            "https://example.com/"
+        ));
+        assert!(issuer_matches_provider(
+            "https://example.com/",
+            "https://example.com"
+        ));
+    }
+
+    #[test]
+    fn explicit_expected_issuer_is_used_as_is() {
+        let doc = doc_with_issuer("https://some-other-issuer.example");
+        assert_eq!(
+            resolve_expected_issuer(&PinnedIssuerConfig, &doc).unwrap(),
+            "https://login.example.org/tenant"
+        );
     }
 
     fn memory_cache() -> Arc<dyn JwksCache> {

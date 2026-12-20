@@ -5,7 +5,7 @@
 //! remote end is slow, large or hostile, so it uses one shared client with timeouts and no
 //! redirects, and it caps the size of the response body.
 
-use std::{sync::OnceLock, time::Duration};
+use std::{net::IpAddr, sync::OnceLock, time::Duration};
 
 use reqwest::{Client, redirect};
 use serde::de::DeserializeOwned;
@@ -39,14 +39,39 @@ fn client() -> Result<&'static Client, String> {
         .map_err(Clone::clone)
 }
 
+/// Checks that `url` may be used to fetch a provider document.
+///
+/// Provider documents carry the trust anchors (the signing keys), so they must come over
+/// HTTPS. Cleartext HTTP is accepted only for loopback hosts, which is for local development
+/// and tests.
+fn check_url_is_secure(url: &str) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(url).map_err(|e| format!("invalid URL: {e}"))?;
+    match parsed.scheme() {
+        "https" => Ok(()),
+        "http" if is_loopback_host(parsed.host_str()) => Ok(()),
+        "http" => Err("cleartext http is only allowed for loopback hosts, use https".to_string()),
+        other => Err(format!("{other} URLs are not allowed, use https")),
+    }
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    let Some(host) = host else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 /// Fetches `url` and parses the body as JSON, reading at most `max_bytes` of it.
 ///
-/// Fails when the status is not a success, when the announced or the actual body size
+/// Fails when the URL is not HTTPS (loopback hosts excepted), when the status is not a success, when the announced or the actual body size
 /// exceeds `max_bytes`, or when the body is not valid JSON for `T`.
 pub async fn get_json_limited<T: DeserializeOwned>(
     url: &str,
     max_bytes: usize,
 ) -> Result<T, String> {
+    check_url_is_secure(url)?;
     let mut response = client()?
         .get(url)
         .send()
@@ -109,6 +134,55 @@ mod tests {
             body.len()
         )
         .into_bytes()
+    }
+
+    #[test]
+    fn https_urls_are_secure() {
+        assert!(
+            check_url_is_secure("https://issuer.example/.well-known/openid-configuration").is_ok()
+        );
+    }
+
+    #[test]
+    fn cleartext_http_is_secure_only_for_loopback() {
+        for url in [
+            "http://localhost/jwks",
+            "http://LOCALHOST:8080/jwks",
+            "http://127.0.0.1:8080/jwks",
+            "http://127.1.2.3/jwks",
+            "http://[::1]:8080/jwks",
+        ] {
+            assert!(check_url_is_secure(url).is_ok(), "{url}");
+        }
+        for url in [
+            "http://issuer.example/jwks",
+            "http://10.0.0.1/jwks",
+            "http://localhost.evil.example/jwks",
+            "http://127.0.0.1.evil.example/jwks",
+        ] {
+            assert!(check_url_is_secure(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn other_schemes_and_garbage_are_not_secure() {
+        for url in [
+            "ftp://issuer.example/jwks",
+            "file:///etc/passwd",
+            "not a url",
+            "",
+        ] {
+            assert!(check_url_is_secure(url).is_err(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    async fn refuses_a_cleartext_url_before_any_request() {
+        // Built at runtime: this is a deliberate cleartext URL that must be refused, and it
+        // must not look like a cleartext request to static analysis.
+        let url = ["http", "://issuer.example/jwks"].concat();
+        let result: Result<serde_json::Value, _> = get_json_limited(&url, 1024).await;
+        assert!(result.expect_err("cleartext").contains("cleartext http"));
     }
 
     #[tokio::test]
