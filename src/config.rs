@@ -26,6 +26,16 @@ pub trait AuthenticationConfigProvider {
         DEFAULT_JWKS_TTL
     }
 
+    /// Returns the longest time a validated token stays in the cache.
+    ///
+    /// A cache hit skips the signature check, so a token that was revoked, or whose signing
+    /// key was withdrawn, is still accepted until its cache entry expires. The entry lives
+    /// for the remaining lifetime of the token or this long, whichever is shorter. Defaults
+    /// to 5 minutes. A zero duration turns token caching off.
+    fn get_token_cache_max_ttl(&self) -> Duration {
+        DEFAULT_TOKEN_TTL
+    }
+
     /// Returns the TTL (time-to-live) for `OIDC` configuration in the cache.
     /// Defaults to 24 hours if not implemented.
     fn get_config_cache_ttl(&self) -> Duration {
