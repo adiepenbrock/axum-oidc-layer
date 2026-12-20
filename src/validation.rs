@@ -32,11 +32,12 @@ pub async fn get_oidc_config(
     config: &(impl AuthenticationConfigProvider + Send + Sync),
 ) -> Result<OidcConfiguration, OidcError> {
     let config_cache_key = ConfigCacheKey::from_url(config_url);
-    
+
     // Try cache first
     if let Some(cached_config) = cache.get(config_cache_key.as_str()) {
-        return serde_json::from_str(&cached_config)
-            .map_err(|e| OidcError::CacheError(format!("Failed to deserialize cached config: {e}")));
+        return serde_json::from_str(&cached_config).map_err(|e| {
+            OidcError::CacheError(format!("Failed to deserialize cached config: {e}"))
+        });
     }
 
     // Cache miss - fetch from remote
@@ -51,7 +52,11 @@ pub async fn get_oidc_config(
 
     // Cache the result
     if let Ok(serialized) = serde_json::to_string(&config_doc) {
-        cache.set(config_cache_key.as_str(), serialized, config.get_config_cache_ttl());
+        cache.set(
+            config_cache_key.as_str(),
+            serialized,
+            config.get_config_cache_ttl(),
+        );
     }
 
     Ok(config_doc)
@@ -86,16 +91,14 @@ pub async fn validate_and_cache_token<T>(
 where
     T: DeserializeOwned + serde::Serialize + Clone + Send + Sync + 'static,
 {
-    let token_cache_key = TokenCacheKey::from_token_with_context(
-        token,
-        expected_issuer,
-        expected_audience,
-    );
-    
+    let token_cache_key =
+        TokenCacheKey::from_token_with_context(token, expected_issuer, expected_audience);
+
     // Check token cache first
     if let Some(cached_claims) = cache.get(token_cache_key.as_str()) {
-        return serde_json::from_str(&cached_claims)
-            .map_err(|e| OidcError::CacheError(format!("Failed to deserialize cached token: {e}")));
+        return serde_json::from_str(&cached_claims).map_err(|e| {
+            OidcError::CacheError(format!("Failed to deserialize cached token: {e}"))
+        });
     }
 
     // Extract kid from token header
@@ -116,14 +119,9 @@ where
     };
 
     // Validate token with JWK
-    let validated_claims = validate_token_with_jwk::<T>(
-        token,
-        &jwk,
-        header.alg,
-        expected_issuer,
-        expected_audience,
-    )
-        .map_err(OidcError::ValidationError)?;
+    let validated_claims =
+        validate_token_with_jwk::<T>(token, &jwk, header.alg, expected_issuer, expected_audience)
+            .map_err(OidcError::ValidationError)?;
 
     // Cache the validated token
     if let Ok(serialized) = serde_json::to_string(&validated_claims) {
@@ -141,20 +139,20 @@ mod tests {
     use std::time::Duration;
 
     struct TestConfig;
-    
+
     impl AuthenticationConfigProvider for TestConfig {
         fn get_provider_url(&self) -> String {
             "https://example.com".to_string()
         }
-        
+
         fn get_openid_configuration_url(&self) -> Option<String> {
             None
         }
-        
+
         fn get_jwks_cache_ttl(&self) -> Duration {
             DEFAULT_JWKS_TTL
         }
-        
+
         fn get_config_cache_ttl(&self) -> Duration {
             DEFAULT_CONFIG_TTL
         }

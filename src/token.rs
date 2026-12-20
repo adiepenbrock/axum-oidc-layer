@@ -48,21 +48,24 @@ pub fn extract_token_ttl(token: &str) -> Duration {
     };
 
     // Extract exp claim (expiration timestamp)
-    claims.get("exp").and_then(serde_json::Value::as_u64).map_or_else(
-        || DEFAULT_TOKEN_TTL,
-        |exp| {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
+    claims
+        .get("exp")
+        .and_then(serde_json::Value::as_u64)
+        .map_or_else(
+            || DEFAULT_TOKEN_TTL,
+            |exp| {
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
 
-            if exp > now {
-                Duration::from_secs(exp - now)
-            } else {
-                Duration::from_secs(0) // Token already expired
-            }
-        },
-    )
+                if exp > now {
+                    Duration::from_secs(exp - now)
+                } else {
+                    Duration::from_secs(0) // Token already expired
+                }
+            },
+        )
 }
 
 #[cfg(test)]
@@ -74,16 +77,20 @@ mod tests {
     #[test]
     fn test_extract_bearer_token_success() {
         let mut headers = HeaderMap::new();
-        headers.insert("authorization", HeaderValue::from_static("Bearer test-token"));
-        
+        headers.insert(
+            "authorization",
+            HeaderValue::from_static("Bearer test-token"),
+        );
+
         let req = Request::builder()
             .body(Body::empty())
             .unwrap()
-            .into_parts().0;
-        
+            .into_parts()
+            .0;
+
         let mut req = Request::from_parts(req, Body::empty());
         *req.headers_mut() = headers;
-        
+
         let result = extract_bearer_token(&req);
         assert!(result.is_ok());
         assert_eq!(result.unwrap(), "test-token");
@@ -91,10 +98,8 @@ mod tests {
 
     #[test]
     fn test_extract_bearer_token_missing() {
-        let req = Request::builder()
-            .body(Body::empty())
-            .unwrap();
-        
+        let req = Request::builder().body(Body::empty()).unwrap();
+
         let result = extract_bearer_token(&req);
         assert!(matches!(result, Err(OidcError::MissingToken)));
     }

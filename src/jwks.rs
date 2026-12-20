@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use jsonwebtoken::{jwk::JwkSet, Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, jwk::JwkSet};
 use serde::de::DeserializeOwned;
 
 use crate::{
@@ -115,18 +115,12 @@ mod tests {
     fn test_validate_token_with_invalid_jwk() {
         // Create a simple test case that should fail with invalid JWK
         let token = "invalid.token.here";
-        let jwk: jsonwebtoken::jwk::Jwk = serde_json::from_str(
-            r#"{"kty":"oct","k":"AAECAwQFBgcICQoLDA0ODw"}"#,
-        )
-        .expect("valid JWK JSON");
-        
-        let result = validate_token_with_jwk::<TestClaims>(
-            token,
-            &jwk,
-            Algorithm::HS256,
-            None,
-            None,
-        );
+        let jwk: jsonwebtoken::jwk::Jwk =
+            serde_json::from_str(r#"{"kty":"oct","k":"AAECAwQFBgcICQoLDA0ODw"}"#)
+                .expect("valid JWK JSON");
+
+        let result =
+            validate_token_with_jwk::<TestClaims>(token, &jwk, Algorithm::HS256, None, None);
         assert!(result.is_err());
     }
 }
