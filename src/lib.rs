@@ -34,6 +34,8 @@
 //! let layer = OidcAuthenticationLayer::<MyConfig, Claims>::new(MyConfig);
 //! ```
 
+#![forbid(unsafe_code)]
+
 use axum_core::{
     extract::FromRequestParts,
     response::{IntoResponse, Response},
@@ -100,17 +102,22 @@ impl std::fmt::Display for AuthenticationError {
 
 impl IntoResponse for AuthenticationError {
     fn into_response(self) -> axum_core::response::Response {
-        let (status, message) = match self {
-            Self::InvalidToken => {
-                (StatusCode::UNAUTHORIZED, "Invalid authorization token")
-            }
-            Self::MissingToken => {
-                (StatusCode::UNAUTHORIZED, "Missing authorization token")
-            }
+        let (status, message, challenge) = match self {
+            Self::InvalidToken => (
+                StatusCode::UNAUTHORIZED,
+                "Invalid authorization token",
+                r#"Bearer error="invalid_token""#,
+            ),
+            Self::MissingToken => (
+                StatusCode::UNAUTHORIZED,
+                "Missing authorization token",
+                "Bearer",
+            ),
         };
 
         Response::builder()
             .status(status)
+            .header(http::header::WWW_AUTHENTICATE, challenge)
             .body(axum_core::body::Body::from(message))
             .unwrap_or_default()
     }
