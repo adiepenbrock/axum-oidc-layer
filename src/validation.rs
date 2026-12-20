@@ -135,28 +135,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{AuthenticationConfigProvider, DEFAULT_CONFIG_TTL, DEFAULT_JWKS_TTL};
-    use std::time::Duration;
-
-    struct TestConfig;
-
-    impl AuthenticationConfigProvider for TestConfig {
-        fn get_provider_url(&self) -> String {
-            "https://example.com".to_string()
-        }
-
-        fn get_openid_configuration_url(&self) -> Option<String> {
-            None
-        }
-
-        fn get_jwks_cache_ttl(&self) -> Duration {
-            DEFAULT_JWKS_TTL
-        }
-
-        fn get_config_cache_ttl(&self) -> Duration {
-            DEFAULT_CONFIG_TTL
-        }
-    }
 
     #[test]
     fn test_token_cache_key_consistency() {
