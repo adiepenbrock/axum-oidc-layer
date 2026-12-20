@@ -101,12 +101,8 @@ impl std::fmt::Display for AuthenticationError {
 impl IntoResponse for AuthenticationError {
     fn into_response(self) -> axum_core::response::Response {
         let (status, message) = match self {
-            Self::InvalidToken => {
-                (StatusCode::UNAUTHORIZED, "Invalid authorization token")
-            }
-            Self::MissingToken => {
-                (StatusCode::UNAUTHORIZED, "Missing authorization token")
-            }
+            Self::InvalidToken => (StatusCode::UNAUTHORIZED, "Invalid authorization token"),
+            Self::MissingToken => (StatusCode::UNAUTHORIZED, "Missing authorization token"),
         };
 
         Response::builder()

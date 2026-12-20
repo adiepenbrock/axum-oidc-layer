@@ -2,7 +2,10 @@
 
 use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
-use axum_core::{extract::Request, response::{IntoResponse, Response}};
+use axum_core::{
+    extract::Request,
+    response::{IntoResponse, Response},
+};
 use serde::de::DeserializeOwned;
 use tower::{BoxError, Layer, Service};
 
@@ -123,7 +126,7 @@ where
         let cache = Arc::clone(&self.cache);
         let config = self.config.clone();
         let inner = self.inner.clone();
-        
+
         Box::pin(async move {
             // Get OIDC configuration from cache or fetch from provider
             let config_doc = match get_oidc_config(&cache, &config_url, &config).await {

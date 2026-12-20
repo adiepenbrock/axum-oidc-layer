@@ -1,6 +1,9 @@
 //! Error types for OIDC authentication.
 
-use axum_core::{body::Body, response::{IntoResponse, Response}};
+use axum_core::{
+    body::Body,
+    response::{IntoResponse, Response},
+};
 use reqwest::StatusCode;
 
 /// Errors that can occur during OIDC authentication
@@ -28,12 +31,14 @@ impl IntoResponse for OidcError {
             Self::InvalidToken(_) | Self::ValidationError(_) => {
                 (StatusCode::UNAUTHORIZED, "Invalid authorization token")
             }
-            Self::MissingToken | Self::MissingKid => {
-                (StatusCode::UNAUTHORIZED, "Missing or invalid authorization token")
-            }
-            Self::ConfigurationError(_) | Self::JwksError(_) | Self::CacheError(_) => {
-                (StatusCode::INTERNAL_SERVER_ERROR, "Authentication service error")
-            }
+            Self::MissingToken | Self::MissingKid => (
+                StatusCode::UNAUTHORIZED,
+                "Missing or invalid authorization token",
+            ),
+            Self::ConfigurationError(_) | Self::JwksError(_) | Self::CacheError(_) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Authentication service error",
+            ),
         };
 
         Response::builder()
